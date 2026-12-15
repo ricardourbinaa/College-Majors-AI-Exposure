@@ -1,0 +1,952 @@
+---
+title: "Which College Majors are Safest from AI?"
+subtitle: "TidyTuesday -- October 20, 2026"
+output:
+    html_document:
+      toc: true
+      toc_float: true
+      code_folding: show
+      theme: readable
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+```{r setup, include = FALSE}
+#OPENING TIDYVERSE
+library(tidyverse)
+#READING OUR TIDY TUESDAY DATASET
+ai_salary_majors <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2026/2026-10-20/ai_salary_majors.csv')
+major_occupations <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2026/2026-10-20/major_occupations.csv')
+
+```
+
+
+```{r, include = FALSE}
+#Comparing column names
+names(ai_salary_majors)
+names(major_occupations)
+
+#Compare dimensions
+dim(ai_salary_majors)
+dim(major_occupations)
+
+#Identifying common column names
+intersect(
+  names(ai_salary_majors),
+  names(major_occupations)
+)
+```
+
+
+```{r, include=FALSE}
+major_occupations %>%
+  count(cip4, sort = TRUE)
+```
+```{r, include=FALSE}
+ai_salary_majors %>%
+  count(cip4) %>%
+  filter(n>1)
+```
+```{r, include=FALSE}
+colSums(is.na(ai_salary_majors))
+colSums (is.na(major_occupations))
+```
+```{r, include=FALSE}
+ai_salary_majors %>%
+  filter(is.na(median_salary_4yr)) %>%
+  select(
+    field_of_study,
+    broad_field,
+    median_starting_salary,
+    median_salary_4yr,
+    ai_exposure
+  )
+```
+```{r, include=FALSE}
+#PERFORMING LEFT JOIN 
+combined_data <- ai_salary_majors %>%
+  left_join(
+    major_occupations %>%
+      select(cip4, soc, occupation),
+    by = "cip4"
+  )
+```
+```{r, include=FALSE}
+#INPSPECTING NEWLY CONSTRUCTED DATASET
+# Inspect structure
+glimpse(combined_data)
+# Check dimensions
+dim(combined_data)
+# Preview first observations
+head(combined_data)
+```
+```{r, include=FALSE}
+#LOOKING FOR MAJORS WITHOUT MATCHING OCCUPATIONS
+ai_salary_majors %>%
+  anti_join(major_occupations, by = "cip4") %>%
+  select(cip4, field_of_study)
+```
+
+```{r, include=FALSE}
+ai_salary_majors %>%
+  arrange(ai_exposure)%>%
+  select(
+    field_of_study,
+    broad_field,
+    ai_exposure,
+    median_starting_salary
+  ) %>%
+  head(10)
+```
+```{r, include=FALSE}
+ai_salary_majors %>%
+  arrange(desc(ai_exposure)) %>%
+  select(
+    field_of_study,
+    broad_field,
+    ai_exposure,
+    median_starting_salary
+  ) %>%
+  head(10)
+```
+```{r, include=FALSE}
+cor(
+  ai_salary_majors$ai_exposure,
+  ai_salary_majors$median_starting_salary,
+  use = "complete.obs"
+)
+```
+```{r, include= FALSE, message=FALSE}
+ggplot(ai_salary_majors,
+       aes(x = ai_exposure,
+           y = median_starting_salary)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(
+    title = "AI Exposure vs Starting Salary",
+    x = "AI Exposure",
+    y = "Median Starting Salary ($)"
+  ) + 
+  theme_minimal()
+```
+
+```{r, include=FALSE}
+# BUILDING A LINEAR REGRESSION MODEL
+salary_model <- lm(
+  median_starting_salary ~ ai_exposure,
+  data = ai_salary_majors
+)
+
+summary(salary_model)
+```
+
+```{r, include= FALSE}
+#DOES AI EXPOSURE DIFFER BY MAJOR CATAGORY
+ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n()
+  )
+
+ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n()
+  ) %>%
+  arrange(desc(avg_ai_exposure))
+```
+
+
+```{r, include=FALSE}
+# Calculate average AI exposure by academic field
+field_exposure <- ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n(),
+    .groups = "drop"
+  )
+```
+```{r, include = FALSE}
+# Visualize average AI exposure
+ggplot(
+  field_exposure,
+  aes(
+  x = reorder(
+    recode(
+      broad_field,
+      "Homeland Security, Law Enforcement, Firefighting and Related Protective Services" =
+        "Public Safety & Protective Services"
+    ),
+    avg_ai_exposure
+  ),
+  y = avg_ai_exposure
+)) +
+  geom_col(fill = "steelblue") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  coord_flip() +
+  labs(
+    title = "AI Exposure Across Major Categories",
+    subtitle = "Average AI exposure score by broad academic field",
+    x = NULL,
+    y = "Average AI Exposure Score",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 15),
+    axis.text.y = element_text(size = 8),
+    panel.grid.major.y = element_blank()
+  )
+```
+
+```{r, include = FALSE}
+# Calculate unweighted average AI exposure by academic field
+field_exposure <- ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n(),
+    .groups = "drop"
+  )
+
+# Calculate graduate-weighted average AI exposure
+weighted_field_exposure <- ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    weighted_avg_ai_exposure = weighted.mean(
+      ai_exposure,
+      w = n_graduates
+    ),
+    total_graduates = sum(n_graduates),
+    number_of_majors = n(),
+    .groups = "drop"
+  )
+```
+
+```{r, include = FALSE}
+field_comparison <- field_exposure %>%
+  select(broad_field, avg_ai_exposure) %>%
+  left_join(
+    weighted_field_exposure %>%
+      select(
+        broad_field,
+        weighted_avg_ai_exposure,
+        total_graduates
+      ),
+    by = "broad_field"
+  ) %>%
+  mutate(
+    broad_field_display = recode(
+      broad_field,
+      "Homeland Security, Law Enforcement, Firefighting and Related Protective Services" =
+        "Public Safety & Protective Services"
+    )
+  ) %>%
+  arrange(desc(weighted_avg_ai_exposure))
+```
+```{r, include = FALSE}
+
+# Check for missing averages after joining
+field_comparison %>%
+  filter(
+    is.na(avg_ai_exposure) |
+    is.na(weighted_avg_ai_exposure)
+  )
+```
+```{r, include = FALSE}
+
+## 4. Visualize unweighted vs. weighted averages
+
+ggplot(
+  field_comparison,
+  aes(
+    x = avg_ai_exposure,
+    y = weighted_avg_ai_exposure
+  )
+) +
+  geom_point(
+    size = 3,
+    alpha = 0.7,
+    color = "steelblue"
+  ) +
+  geom_text(
+  aes(label = broad_field_display),
+  size = 2.5,
+  check_overlap = TRUE,
+  nudge_y = 0.03
+) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Unweighted vs. Graduate-Weighted AI Exposure",
+    subtitle = "Comparing academic field averages",
+    x = "Unweighted Average AI Exposure",
+    y = "Graduate-Weighted Average AI Exposure",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal()
+```
+
+
+```{r, include = FALSE}
+field_comparison %>%
+  mutate(
+    weighting_difference =
+      weighted_avg_ai_exposure - avg_ai_exposure
+  ) %>%
+  arrange(desc(abs(weighting_difference))) %>%
+  select(
+    broad_field_display,
+    avg_ai_exposure,
+    weighted_avg_ai_exposure,
+    weighting_difference,
+    total_graduates
+  ) %>%
+  head(10)
+```
+
+```{r, include=FALSE}
+
+#Inpecting Tidy Tuesday Datasets
+glimpse(ai_salary_majors)
+
+glimpse(major_occupations)
+
+#Comparing column names
+names(ai_salary_majors)
+
+names(major_occupations)
+
+dim(ai_salary_majors)
+
+dim(major_occupations)
+
+#Identifying common column names
+intersect(
+  names(ai_salary_majors),
+  names(major_occupations)
+)
+
+major_occupations %>%
+  count(cip4, sort = TRUE)
+ai_salary_majors %>%
+  count(cip4) %>%
+  filter(n>1)
+
+colSums(is.na(ai_salary_majors))
+
+colSums (is.na(major_occupations))
+
+ai_salary_majors %>%
+  filter(is.na(median_salary_4yr)) %>%
+  select(
+    field_of_study,
+    broad_field,
+    median_starting_salary,
+    median_salary_4yr,
+    ai_exposure
+  )
+#PERFORMING LEFT JOIN 
+combined_data <- ai_salary_majors %>%
+  left_join(
+    major_occupations %>%
+      select(cip4, soc, occupation),
+    by = "cip4"
+  )
+#INPSPECTING NEWLY CONSTRUCTED DATASET
+# Inspect structure
+glimpse(combined_data)
+
+dim(combined_data)
+
+head(combined_data)
+#LOOKING FOR MAJORS WITHOUT MATCHING OCCUPATIONS
+ai_salary_majors %>%
+  anti_join(major_occupations, by = "cip4") %>%
+  select(cip4, field_of_study)
+
+ai_salary_majors %>%
+  arrange(ai_exposure)%>%
+  select(
+    field_of_study,
+    broad_field,
+    ai_exposure,
+    median_starting_salary
+  ) %>%
+  head(10)
+
+ai_salary_majors %>%
+  arrange(desc(ai_exposure)) %>%
+  select(
+    field_of_study,
+    broad_field,
+    ai_exposure,
+    median_starting_salary
+  ) %>%
+  head(10)
+
+cor(
+  ai_salary_majors$ai_exposure,
+  ai_salary_majors$median_starting_salary,
+  use = "complete.obs"
+)
+```
+```{r, include=FALSE, message=FALSE}
+ggplot(ai_salary_majors,
+       aes(x = ai_exposure,
+           y = median_starting_salary)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(
+    title = "AI Exposure vs Starting Salary",
+    x = "AI Exposure",
+    y = "Median Starting Salary ($)"
+  ) + 
+  theme_minimal()
+```
+```{r, include=FALSE}
+
+# BUILDING A LINEAR REGRESSION MODEL
+salary_model <- lm(
+  median_starting_salary ~ ai_exposure,
+  data = ai_salary_majors
+)
+
+summary(salary_model)
+
+#DOES AI EXPOSURE DIFFER BY MAJOR CATAGORY
+ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n()
+  )
+ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n()
+  ) %>%
+  arrange(desc(avg_ai_exposure))
+
+field_exposure <- ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n(),
+    .groups = "drop"
+  )
+```
+```{r, include=FALSE}
+# Visualize average AI exposure
+ggplot(
+  field_exposure,
+  aes(
+  x = reorder(
+    recode(
+      broad_field,
+      "Homeland Security, Law Enforcement, Firefighting and Related Protective Services" =
+        "Public Safety & Protective Services"
+    ),
+    avg_ai_exposure
+  ),
+  y = avg_ai_exposure
+)) +
+  geom_col(fill = "steelblue") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  coord_flip() +
+  labs(
+    title = "AI Exposure Across Major Categories",
+    subtitle = "Average AI exposure score by broad academic field",
+    x = NULL,
+    y = "Average AI Exposure Score",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 15),
+    axis.text.y = element_text(size = 8),
+    panel.grid.major.y = element_blank()
+  )
+
+```
+```{r, include = FALSE}
+# Calculate unweighted average AI exposure by academic field
+field_exposure <- ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    avg_ai_exposure = mean(ai_exposure),
+    number_of_majors = n(),
+    .groups = "drop"
+  )
+
+# Calculate graduate-weighted average AI exposure
+weighted_field_exposure <- ai_salary_majors %>%
+  group_by(broad_field) %>%
+  summarise(
+    weighted_avg_ai_exposure = weighted.mean(
+      ai_exposure,
+      w = n_graduates
+    ),
+    total_graduates = sum(n_graduates),
+    number_of_majors = n(),
+    .groups = "drop"
+  )
+field_comparison <- field_exposure %>%
+  select(broad_field, avg_ai_exposure) %>%
+  left_join(
+    weighted_field_exposure %>%
+      select(
+        broad_field,
+        weighted_avg_ai_exposure,
+        total_graduates
+      ),
+    by = "broad_field"
+  ) %>%
+  mutate(
+    broad_field_display = recode(
+      broad_field,
+      "Homeland Security, Law Enforcement, Firefighting and Related Protective Services" =
+        "Public Safety & Protective Services"
+    )
+  ) %>%
+  arrange(desc(weighted_avg_ai_exposure))
+# Check for missing averages after joining
+field_comparison %>%
+  filter(
+    is.na(avg_ai_exposure) |
+    is.na(weighted_avg_ai_exposure)
+  )
+```
+```{r, include = FALSE}
+ggplot(
+  field_comparison,
+  aes(
+    x = avg_ai_exposure,
+    y = weighted_avg_ai_exposure
+  )
+) +
+  geom_point(
+    size = 3,
+    alpha = 0.7,
+    color = "steelblue"
+  ) +
+  geom_text(
+  aes(label = broad_field_display),
+  size = 2.5,
+  check_overlap = TRUE,
+  nudge_y = 0.03
+) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Unweighted vs. Graduate-Weighted AI Exposure",
+    subtitle = "Comparing academic field averages",
+    x = "Unweighted Average AI Exposure",
+    y = "Graduate-Weighted Average AI Exposure",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal()
+```
+```{r, include=FALSE}
+
+field_comparison %>%
+  mutate(
+    weighting_difference =
+      weighted_avg_ai_exposure - avg_ai_exposure
+  ) %>%
+  arrange(desc(abs(weighting_difference))) %>%
+  select(
+    broad_field_display,
+    avg_ai_exposure,
+    weighted_avg_ai_exposure,
+    weighting_difference,
+    total_graduates
+  ) %>%
+  head(10)
+```
+```{r, include=FALSE}
+major_occupations %>%
+  arrange(desc(ai_exposure)) %>%
+  select(
+    field_of_study,
+    occupation,
+    ai_exposure
+  ) %>%
+  head(15)
+
+major_occupations %>%
+  arrange(ai_exposure) %>%
+  select(
+    field_of_study,
+    occupation,
+    ai_exposure
+  ) %>%
+  head(15)
+
+```
+
+
+
+```{r, include = FALSE}
+occupation_rankings <- major_occupations %>%
+  group_by(occupation) %>%
+  summarise(
+    ai_exposure = first(ai_exposure),
+    .groups = "drop"
+  )
+
+top_occupations <- occupation_rankings %>%
+  arrange(desc(ai_exposure)) %>%
+  head(15)
+
+bottom_occupations <- occupation_rankings %>%
+  arrange(ai_exposure) %>%
+  head(15)
+
+occupation_plot_data <- bind_rows(
+  top_occupations,
+  bottom_occupations
+)
+```
+
+
+```{r, include = FALSE}
+major_occupations %>%
+  group_by(occupation) %>%
+  summarise(
+    number_of_scores = n_distinct(ai_exposure)
+  ) %>%
+  filter(number_of_scores > 1)
+```
+
+
+```{r, include = FALSE}
+# Create a dataset with one row per occupation
+occupation_rankings <- major_occupations %>%
+  group_by(occupation) %>%
+  summarise(
+    ai_exposure = first(ai_exposure),
+    number_of_majors = n_distinct(field_of_study),
+    .groups = "drop"
+  )
+
+# Top 15 occupations by AI exposure
+top_occupations <- occupation_rankings %>%
+  arrange(desc(ai_exposure)) %>%
+  head(15)
+
+# Bottom 15 occupations by AI exposure
+bottom_occupations <- occupation_rankings %>%
+  arrange(ai_exposure) %>%
+  head(15)
+```
+
+
+```{r, include=FALSE}
+occupation_plot_data <- bind_rows(
+  top_occupations,
+  bottom_occupations
+)
+
+ggplot(
+  occupation_plot_data,
+  aes(
+    x = reorder(occupation, ai_exposure),
+    y = ai_exposure,
+    fill = ifelse(
+      ai_exposure > 0,
+      "Above zero",
+      "Below zero"
+    )
+  )
+) +
+  geom_col() +
+  geom_hline(
+  yintercept = 0,
+  linetype = "dashed",
+  color = "black",
+  alpha = 0.6
+) +
+  coord_flip() +
+  labs(
+    title = "Highest and Lowest AI-Exposure Occupations",
+    subtitle = "Top 15 and bottom 15 occupations",
+    x = NULL,
+    y = "AI Exposure Score",
+    fill = "Exposure Score",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 14
+    ),
+    plot.title.position = "plot",
+    axis.text.y = element_text(size = 8),
+    plot.margin = margin(10, 20, 10, 10),
+    legend.position = "right"
+  )
+```
+
+```{r, include= FALSE}
+occupation_rankings %>%
+  arrange(desc(number_of_majors)) %>%
+  head(15)
+```
+
+
+
+
+## 1. Introduction
+
+Artificial intelligence is changing the way many industries operate, raising concerns about how the future workforce will be affected. For college students choosing a major, one important consideration is whether their future career will be exposed to automation with AI.
+
+This project investigates the relationship between college majors, occupational AI exposure and starting salaries. Rather than assuming that certain degrees are automatically more resistant to AI, the goal is to examine and identify any patterns across academic disciplines and occupations.
+
+The analysis focuses on several questions:
+* Which academic fields have the highest and lowest average AI exposure?
+* Does weighting academic fields by the number of graduates change the results?
+* Which occupations have the highest and lowest AI exposure?
+* Is there a relationship between AI exposure and median starting salary
+
+## 2. Data and Methodology
+
+This analysis uses two datasets from the October 20, 2026 Tidy Tuesday challenge.
+
+The first data set, `ai_salary_majors`, contains information on 285 academic majors, including median starting salaries, four-year salaries, AI exposure scores, and graduate counts.
+
+The second data set, `major_occupations`, contains 1,505 records connecting academic majors to occupations and their corresponding AI exposure scores.
+
+The datasets were combined using the Classification of Instructional Programs code (cip4). Because one academic major can be associated with multiple occupations, the resulting joined data set contains repeated major-level information.
+
+For analyses comparing academic majors, the original major-level data set was retained to ensure that each major received equal weight. Occupation-level analyses were conducted separately using the occupation data set. 
+
+This approach prevented majors associated with more occupations from receiving disproportionate weight in major-level comparisons.
+
+Graduate-weighted averages were calculated using the number of graduates in each major as weights, giving majors with larger graduate populations greater influence on their broader academic field's average.
+
+The starting salary variable contained no missing values, while median four-year salary contained eight missing observations. These observations did not affect the starting-salary analysis.
+
+## 3. AI Exposure Across Academic Fields
+
+The results show differences across academic disciplines. Mathematics and Statistics had an average AI exposure score of approximately 1.37, followed by Philosophy and Religious Studies at 1.36 and English Language and Literature at 1.27.
+
+In contrast, several hands-on and technical fields, including construction, equipment maintenance, and transportation-related disciplines, appeared among the lower-exposure fields.
+
+These patterns suggest that AI exposure varies substantially depending on the types of occupations associated with a field of study. However, a higher exposure score does not necessarily mean that an occupation will be replaced by AI.
+
+```{r, echo=FALSE}
+# Visualize average AI exposure
+ggplot(
+  field_exposure,
+  aes(
+  x = reorder(
+    recode(
+      broad_field,
+      "Homeland Security, Law Enforcement, Firefighting and Related Protective Services" =
+        "Public Safety & Protective Services"
+    ),
+    avg_ai_exposure
+  ),
+  y = avg_ai_exposure
+)) +
+  geom_col(fill = "steelblue") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  coord_flip() +
+  labs(
+    title = "AI Exposure Across Major Categories",
+    subtitle = "Average AI exposure score by broad academic field",
+    x = NULL,
+    y = "Average AI Exposure Score",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 15),
+    axis.text.y = element_text(size = 8),
+    panel.grid.major.y = element_blank()
+  )
+
+```
+
+## 4. Does Graduate Distribution Change the Results?
+
+To investigate whether the distribution of graduates affects the results, I compared two measures of average AI exposure across academic fields.
+
+The unweighted average treats every major equally, while the graduate-weighted average gives more influence to majors with larger numbers of graduates. 
+
+The comparison showed that weighting can change the estimated exposure of certain fields. For example, Psychology increased from an unweighted average of approximately 1.20 to a graduate-weighted average of approximately 1.25. Social Sciences also increased from approximately 1.14 to 1.23. 
+
+Although the overall pattern among the highest-exposure fields remained relatively similar, graduate weighting changed the relative exposure estimates of certain disciplines. Psychology and Social Sciences experienced some of the more noticeable increases.
+
+This suggests that the distribution of graduates across majors matters when estimating the average AI exposure associated with a broader academic field.
+
+```{r, echo=FALSE}
+ggplot(
+  field_comparison,
+  aes(
+    x = avg_ai_exposure,
+    y = weighted_avg_ai_exposure
+  )
+) +
+  geom_point(
+    size = 3,
+    alpha = 0.7,
+    color = "steelblue"
+  ) +
+  geom_text(
+  aes(label = broad_field_display),
+  size = 2.5,
+  check_overlap = TRUE,
+  nudge_y = 0.03
+) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Unweighted vs. Graduate-Weighted AI Exposure",
+    subtitle = "Comparing academic field averages",
+    x = "Unweighted Average AI Exposure",
+    y = "Graduate-Weighted Average AI Exposure",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal()
+```
+
+## 5. AI Exposure Across Occupations
+
+
+The occupation-level analyses provide another perspective by examining the jobs associated with different academic majors.
+
+The highest-exposure occupations included Genetic Counselors, Financial Examiners, and Actuaries. On the lower end, occupations such as Dancers, Fitness Trainers, and Landscaping and Groundskeeping Workers had comparatively lower exposure scores.
+
+These results highlight differences between occupations that involve substantial information processing and analytical tasks and those involving more physical and hands-on activities.
+
+Importantly, the same occupation can be associated with multiple academic majors. Occupations were therefore ranked uniquely rather than counting repeated major-to-occupation mappings as separate jobs.
+
+```{r, echo=FALSE}
+occupation_plot_data <- bind_rows(
+  top_occupations,
+  bottom_occupations
+)
+
+ggplot(
+  occupation_plot_data,
+  aes(
+    x = reorder(occupation, ai_exposure),
+    y = ai_exposure,
+    fill = ifelse(
+      ai_exposure > 0,
+      "Above zero",
+      "Below zero"
+    )
+  )
+) +
+  geom_col() +
+  geom_hline(
+  yintercept = 0,
+  linetype = "dashed",
+  color = "black",
+  alpha = 0.6
+) +
+  coord_flip() +
+  labs(
+    title = "Highest and Lowest AI-Exposure Occupations",
+    subtitle = "Top 15 and bottom 15 occupations",
+    x = NULL,
+    y = "AI Exposure Score",
+    fill = "Exposure Score",
+    caption = "Source: TidyTuesday, October 20, 2026"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 14
+    ),
+    plot.title.position = "plot",
+    axis.text.y = element_text(size = 8),
+    plot.margin = margin(10, 20, 10, 10),
+    legend.position = "right"
+  )
+```
+
+
+## 6. Is AI Exposure Related to Starting Salary?
+
+To examine whether AI exposure is associated with starting salaries, I calculated the Pearson correlation coefficient between AI exposure and median starting salary.
+
+The analysis produced a correlation of approximately 0.00454, indicating virtually no linear relationship between the two variables.
+
+A simple linear regression produced a p-value of approximately 0.939 and an R-squared value of 0.00002063. This indicates that AI exposure alone explained approximately 0.0021% of the variation in median starting salaries in this dataset.
+
+These findings suggest that AI exposure by itself may not be a useful indicator of starting salary.
+
+```{r, echo=FALSE, message=FALSE}
+ggplot(ai_salary_majors,
+       aes(x = ai_exposure,
+           y = median_starting_salary)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(
+    title = "AI Exposure vs Starting Salary",
+    x = "AI Exposure",
+    y = "Median Starting Salary ($)"
+  ) + 
+  theme_minimal()
+```
+
+## 7. Conclusion
+
+The analysis identified meaningful differences in AI exposure across academic fields and occupations. Several hands-on disciplines had comparatively low exposure scores, while fields involving analytical, quantitative, and language-related work appeared among those with higher scores.
+
+The graduate-weighted analysis also demonstrated that the distribution of graduates across majors can influence broader academic-field averages.
+
+However, the relationship between AI exposure and starting salary was essentially nonexistent in this dataset. This suggests that salary and AI exposure measure different aspects of the labor market.
+
+Ultimately, there is no single college major that can be confidently labeled completely safe from AI based on these results. AI exposure should be considered alongside other factors, including the specific responsibilities of an occupation, the importance of human judgment, adaptability, and the ability to work alongside emerging technologies.
+
+
+## 8. Limitations
+
+This analysis has several limitations:
+
+AI exposure scores do not directly measure the probability that an occupation will be eliminated.
+
+Academic majors can lead to many different occupations, each with different responsibilities.
+
+Starting salary does not capture long-term earnings, career advancement, or job stability.
+
+The analysis examines associations and patterns rather than establishing causal relationships.
+
+Graduate-weighted averages are aggregate estimates and do not measure the individual exposure of every graduate.
+
+## Data Sources
+The datasets used in this analysis were provided through the TidyTuesday project.\
+[ TidyTuesday Dataset ](https://github.com/rfordatascience/tidytuesday/tree/main/data/2026/2026-10-20) – October 20, 2026: Original datasets
+
+
+
