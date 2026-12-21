@@ -54,7 +54,7 @@ The project includes:
 - Simple linear regression
 - Data visualization using ggplot2
 
-![tidytuesday1](screenshots/tidy1.png)
+![tidytuesday2](screenshots/tidy2.png)
 
 ## Key Findings
 
@@ -64,7 +64,7 @@ The project includes:
 - Graduate weighting changed exposure estimates for certain academic fields, particularly Psychology and Social Sciences.
 - AI exposure had virtually no linear relationship with median starting salary in this dataset.
 
-![tidytuesday2](screenshots/tidy2.png)
+![tidytuesday1](screenshots/tidy1.png)
 
 ## Project Files
 
