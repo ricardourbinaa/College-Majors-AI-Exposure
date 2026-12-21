@@ -52,6 +52,8 @@ The project includes:
 - Simple linear regression
 - Data visualization using ggplot2
 
+![tidytuesday1](screenshots/tidy1)
+
 ## Key Findings
 
 - AI exposure varied considerably across academic fields and occupations.
