@@ -40,6 +40,8 @@ The datasets were combined using the Classification of Instructional Programs co
 
 ## Analysis
 
+![tidytuesday3](screenshots/tidy3.png)
+
 The project includes:
 
 - Data cleaning and exploratory data analysis
@@ -61,6 +63,8 @@ The project includes:
 - Several hands-on and technical disciplines appeared among the lower-exposure fields.
 - Graduate weighting changed exposure estimates for certain academic fields, particularly Psychology and Social Sciences.
 - AI exposure had virtually no linear relationship with median starting salary in this dataset.
+
+![tidytuesday2](screenshots/tidy2.png)
 
 ## Project Files
 
