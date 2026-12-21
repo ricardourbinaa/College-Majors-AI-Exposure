@@ -52,7 +52,7 @@ The project includes:
 - Simple linear regression
 - Data visualization using ggplot2
 
-![tidytuesday1](screenshots/tidy1)
+![tidytuesday1](screenshots/tidy1.png)
 
 ## Key Findings
 
